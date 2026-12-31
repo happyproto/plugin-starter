@@ -1,0 +1,19 @@
+[project]
+display_name = "Slugify"
+description = "Turns text into a URL slug."
+keywords = ["slug", "text"]
+authors = [{ name = "Your Name", email = "you@example.com" }]
+security = [{ url = "https://github.com/OWNER/REPO/security/advisories/new" }]
+
+[release]
+license = "MIT"
+changelog = "CHANGELOG.md"
+
+[release.sections]
+description = "DESCRIPTION.md"
+
+[release.requires]
+"env:happyview" = ">=3.0.0-beta.56"
+
+[build]
+command = "scripts/build.sh"

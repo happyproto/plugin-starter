@@ -1,0 +1,8 @@
+/target/
+/node_modules/
+/.happyview-test/
+/tests/happyview/.happyview/
+CHANGELOG.md
+*.wasm
+.DS_Store
+/dist/

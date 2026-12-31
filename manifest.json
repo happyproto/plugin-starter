@@ -1,0 +1,13 @@
+{
+  "id": "example-slugify",
+  "name": "Slugify",
+  "version": "0.1.0",
+  "api_version": "2",
+  "plugin_type": "library",
+  "namespace": "example.slugify",
+  "description": "Turns text into a URL slug.",
+  "capabilities": [],
+  "allowed_hosts": [],
+  "dependencies": [],
+  "wasm_file": "example-slugify.wasm"
+}

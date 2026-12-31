@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    branches: [main, beta, alpha]
+  pull_request:
+    branches: [main, beta, alpha]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+
+      - run: cargo fmt --check
+
+      - run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+
+      - run: cargo test --locked
+
+      - name: Test in HappyView
+        run: scripts/happyview.sh test
+
+  # Never runs in the template repository itself, which has nothing to
+  # publish; only in repositories made from it.
+  release:
+    if: github.event_name == 'push' && github.repository != 'happyproto/plugin-starter' && contains(fromJSON('["refs/heads/main", "refs/heads/beta", "refs/heads/alpha"]'), github.ref)
+    needs: check
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # These two fail before a release is cut, rather than after, when the
+      # secret is missing or malformed.
+      - name: Require HPY_CREDENTIAL
+        env:
+          HPY_CREDENTIAL: ${{ secrets.HPY_CREDENTIAL }}
+        run: |
+          if [ -z "$HPY_CREDENTIAL" ]; then
+            echo "::error::add the HPY_CREDENTIAL repository secret; see the README"
+            exit 1
+          fi
+
+      - name: Check HPY_CREDENTIAL
+        uses: happyproto/actions/setup-hpy@v1
+        with:
+          channel: beta
+          credential: ${{ secrets.HPY_CREDENTIAL }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+
+      - name: Release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx semantic-release
+
+      - name: Read the release
+        id: details
+        if: steps.release.outputs.new-release-published == 'true'
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          case "$BRANCH" in
+            main) track=latest ;;
+            beta) track=beta ;;
+            alpha) track=alpha ;;
+            *)
+              echo "::error::no registry track for branch $BRANCH"
+              exit 1
+              ;;
+          esac
+          {
+            echo "track=$track"
+            echo "wasm=dist/$(jq -r .wasm_file manifest.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write the changelog entry
+        if: steps.release.outputs.new-release-published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.release.outputs.new-release-version }}
+        run: scripts/changelog.sh "$VERSION"
+
+      - name: Publish to the registry
+        if: steps.release.outputs.new-release-published == 'true'
+        uses: happyproto/actions/plugin-publish@v1
+        with:
+          version: ${{ steps.release.outputs.new-release-version }}
+          track: ${{ steps.details.outputs.track }}
+          wasm: ${{ steps.details.outputs.wasm }}
+          credential: ${{ secrets.HPY_CREDENTIAL }}
+          hpy-channel: beta

@@ -1,0 +1,22 @@
+{
+  "branches": [
+    "main",
+    { "name": "beta", "prerelease": true },
+    { "name": "alpha", "prerelease": true }
+  ],
+  "tagFormat": "v${version}",
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    "semantic-release-export-data",
+    ["@semantic-release/exec", {
+      "prepareCmd": "scripts/build.sh ${nextRelease.version}"
+    }],
+    ["@semantic-release/github", {
+      "assets": [
+        { "path": "dist/*.wasm", "label": "Plugin module" },
+        { "path": "dist/manifest.json", "label": "Plugin manifest" }
+      ]
+    }]
+  ]
+}
