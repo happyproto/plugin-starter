@@ -1,0 +1,57 @@
+# Publishes a version that already has a GitHub release to the registry, for
+# when the release workflow cut the release but its registry step failed. It
+# publishes the release's own module and manifest and never cuts a release.
+# A version the registry already has is skipped.
+name: Publish a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version to publish, e.g. 1.2.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository != 'happyproto/plugin-starter' && !github.event.repository.is_template
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the release's module and manifest
+        id: module
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release download "v$VERSION" --dir dist --pattern '*.wasm' --pattern manifest.json
+          modules=$(cd dist && ls -- *.wasm)
+          if [ "$(echo "$modules" | wc -l)" -ne 1 ]; then
+            echo "::error::expected one .wasm in v$VERSION, found: $modules"
+            exit 1
+          fi
+          manifest=$(jq -r .version dist/manifest.json)
+          if [ "$manifest" != "$VERSION" ]; then
+            echo "::error::v$VERSION's manifest.json says $manifest"
+            exit 1
+          fi
+          cp dist/manifest.json manifest.json
+          echo "wasm=dist/$modules" >> "$GITHUB_OUTPUT"
+
+      - name: Write the changelog entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: scripts/changelog.sh "$VERSION"
+
+      - name: Publish to the registry
+        uses: happyproto/actions/plugin-publish@v1
+        with:
+          version: ${{ inputs.version }}
+          wasm: ${{ steps.module.outputs.wasm }}
+          credential: ${{ secrets.HPY_CREDENTIAL }}
+          hpy-channel: beta

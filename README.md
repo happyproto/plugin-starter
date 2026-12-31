@@ -15,6 +15,7 @@ The example plugin, `example.slugify`, gives scripts one function. `slugify("Hel
 | `scripts/happyview.sh` | Runs the tests in HappyView, or serves a project with the plugin loaded |
 | `scripts/changelog.sh` | Writes a version's `CHANGELOG.md` entry from its GitHub release, for `hpy` to publish |
 | `.github/workflows/release.yml` | Checks every pull request, and releases and publishes from `main`, `beta`, and `alpha` |
+| `.github/workflows/publish.yml` | Publishes an existing release to the registry, when the release workflow's registry step failed |
 
 ## Prerequisites
 
@@ -88,18 +89,23 @@ Releases follow your commit messages, using [Conventional Commits](https://www.c
 | `beta` | `1.3.0-beta.1` | `beta` |
 | `alpha` | `1.3.0-alpha.1` | `alpha` |
 
-Before starting new prereleases on `beta` or `alpha`, merge `main` into it, or the next version continues the old prerelease line. Pull requests and other branches never publish, and neither does `happyproto/plugin-starter` itself: the release job only runs in repositories made from it.
+Before starting new prereleases on `beta` or `alpha`, merge `main` into it, or the next version continues the old prerelease line. Pull requests and other branches never publish, and neither does `happyproto/plugin-starter` itself: both workflows' publishing jobs only run in repositories made from it.
 
-A published version can't change. If the registry step fails after the GitHub release was created, rerunning the workflow won't retry it, because there's no new release to make. Publish that version from your machine instead:
-
-```sh
-git checkout v1.2.0
-scripts/build.sh 1.2.0
-scripts/changelog.sh 1.2.0
-hpy registry plugin publish --version 1.2.0 --no-build
-```
+A published version can't change. If the registry step fails after the GitHub release was created, rerunning the release workflow won't retry it, because there's no new release to make. Fix the cause, such as an expired `HPY_CREDENTIAL`, then go to **Actions > Publish a release > Run workflow** and enter the version, for example `1.2.0`. It publishes that release's own module and manifest to the channel its version belongs on (`latest`, or the prerelease's `beta` or `alpha`), and skips a version the registry already has. It never cuts a release.
 
 `hpy registry plugin status` shows what the registry has.
+
+## Keeping it current
+
+The template pins the versions it builds and tests with. Bump them in their own commits, and run `cargo test` and `scripts/happyview.sh test` after each.
+
+| Pin | Where | How to bump |
+| --- | --- | --- |
+| HappyView for tests | `HAPPYVIEW_VERSION` in `scripts/happyview.sh`, and `version` in `tests/happyview/happyview.toml` | Set both to a [HappyView release](https://github.com/gamesgamesgamesgamesgames/happyview/releases) without its `v`. Raise `"env:happyview"` in `hpy.toml` only when the plugin starts needing something newer. |
+| TypeScript interpreter | `TYPESCRIPT_VERSION` in `scripts/happyview.sh` | Set it to a `happyview-typescript-v*` [plugins release](https://github.com/happyproto/plugins/releases) without the prefix. |
+| Plugin SDK | `Cargo.toml` follows HappyView's `beta` branch; `Cargo.lock` holds the exact commit | `cargo update -p happyview-plugin-sdk`, then commit `Cargo.lock`. |
+| `hpy` | `hpy-channel: beta` in both workflows | Change it to `stable` once `hpy` 1.0.0 is out. |
+| Rust | `channel` in `rust-toolchain.toml` | Set it to a newer Rust release. |
 
 ## Install it
 
